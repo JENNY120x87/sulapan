@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mentalism Matrix - Fix Swipe Edition</title>
+    <style>
+        /* ==========================================================================
+           CSS STYLE (GRID NAVIGATOR)
+           ========================================================================== */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background-color: #0D1117;
+            color: #FFFFFF;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* INVISIBLE LOGO TRIGGER (POJOK KIRI ATAS) */
+        .hidden-logo {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 60px;
+            height: 60px;
+            z-index: 999;
+            background: transparent;
+        }
+
+        /* APP CONTAINER (VERTICAL SLIDER UNTUK SOAL) */
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 1000vh; /* 10 Halaman ke bawah */
+            width: 100vw;
+            transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+
+        /* CARD HALAMAN PERTANYAAN */
+        .question-page {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+            text-align: center;
+            position: relative;
+        }
+
+        .question-text {
+            font-size: 3.2rem;
+            font-weight: 800;
+            letter-spacing: 2px;
+            color: #FFFFFF;
+            text-transform: uppercase;
+            transition: all 0.3s ease;
+            max-width: 85%;
+            cursor: pointer;
+        }
+
+        /* Efek Berkedip & Glow Saat Merekam */
+        .question-text.listening {
+            color: #00f2fe;
+            text-shadow: 0 0 30px rgba(0, 242, 254, 0.9);
+            animation: pulseGlow 1s infinite alternate;
+        }
+
+        /* LAYAR REVEAL (JAWABAN) */
+        .reveal-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: #0D1117;
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        .reveal-screen.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .reveal-content {
+            text-align: center;
+            animation: zoomIn 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .reveal-emoji {
+            font-size: 6rem;
+            margin-bottom: 20px;
+        }
+
+        .reveal-answer {
+            font-size: 5rem;
+            font-weight: 900;
+            color: #00f2fe;
+            text-shadow: 0 0 30px rgba(0, 242, 254, 0.8);
+            text-transform: uppercase;
+            margin-bottom: 15px;
+        }
+
+        .reveal-sub {
+            font-size: 1.2rem;
+            color: rgba(255, 255, 255, 0.5);
+            font-style: italic;
+        }
+
+        /* PANEL DEBUG MONITOR RAHASIA */
+        .debug-panel {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(13, 17, 23, 0.98);
+            border: 2px solid #00f2fe;
+            box-shadow: 0 0 20px rgba(0, 242, 254, 0.3);
+            padding: 20px;
+            border-radius: 10px;
+            z-index: 1000;
+            width: 340px;
+            display: none;
+            font-family: monospace;
+        }
+
+        .debug-panel h3 { color: #00f2fe; margin-bottom: 10px; text-align: center; }
+        .debug-panel p { margin: 8px 0; font-size: 0.85rem; }
+        .debug-panel span { color: #ff007f; font-weight: bold; }
+        .debug-panel button {
+            background: #00f2fe; border: none; padding: 6px 12px; 
+            margin-top: 10px; cursor: pointer; font-weight: bold; width: 100%;
+            border-radius: 4px;
+        }
+
+        /* ANIMATIONS */
+        @keyframes pulseGlow {
+            from { transform: scale(1); opacity: 0.9; }
+            to { transform: scale(1.02); opacity: 1; }
+        }
+
+        @keyframes zoomIn {
+            from { opacity: 0; transform: scale(0.5); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- INVISIBLE MONITOR TRIGGER -->
+    <div class="hidden-logo" id="secretLogo"></div>
+
+    <!-- APP CONTAINER (SOAL BERDERET KE BAWAH) -->
+    <div class="app-container" id="appContainer"></div>
+
+    <!-- LAYAR REVEAL JAWABAN -->
+    <div class="reveal-screen" id="revealScreen">
+        <div class="reveal-content">
+            <div class="reveal-emoji" id="revealEmoji">🔮</div>
+            <div class="reveal-answer" id="revealAnswer">MEMBACA PIKIRAN...</div>
+            <div class="reveal-sub">Saya sudah mengetahuinya sebelum kamu mengucapkannya.</div>
+        </div>
+    </div>
+
+    <!-- DEBUG PANEL -->
+    <div class="debug-panel" id="debugPanel">
+        <h3>DEBUG MONITOR</h3>
+        <hr style="border-color: rgba(0,242,254,0.2); margin-bottom: 10px;">
+        <p><strong>Kategori:</strong> <span id="debugCategory">-</span></p>
+        <p><strong>Raw Voice:</strong> <span id="debugRaw">-</span></p>
+        <p><strong>Akurasi Match:</strong> <span id="debugScore">-</span></p>
+        <p><strong>Output Target:</strong> <span id="debugPredicted">-</span></p>
+        <button onclick="toggleDebugPanel()">Tutup Monitor</button>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           DATABASE STRATEGIC GENERATOR
+           ========================================================================== */
+        const animals = ["Kucing", "Anjing", "Gajah", "Harimau", "Singa", "Jerapah", "Zebra", "Kuda", "Panda", "Koala", "Beruang", "Serigala", "Rubah", "Kelinci", "Hamster", "Paus", "Hiu", "Lumba-lumba", "Penguin", "Buaya"];
+        const colors = ["Merah", "Biru", "Hijau", "Kuning", "Hitam", "Putih", "Pink", "Ungu", "Oranye", "Abu-abu"];
+        const countries = ["Indonesia", "Malaysia", "Singapura", "Jepang", "Korea", "Amerika", "Inggris", "Prancis", "Jerman", "Arab Saudi"];
+        const fruits = ["Apel", "Anggur", "Alpukat", "Jeruk", "Durian", "Mangga", "Melon", "Nanas", "Pisang", "Semangka"];
+        const foods = ["Nasi Goreng", "Mie Goreng", "Rendang", "Sate", "Bakso", "Soto", "Burger", "Pizza", "Spaghetti", "Kebab"];
+        const jobs = ["Guru", "Dokter", "Perawat", "Polisi", "Tentara", "Pilot", "Programmer", "Fotografer", "Koki", "Pengusaha"];
+        const cartoons = ["Naruto", "Luffy", "Goku", "Doraemon", "Nobita", "SpongeBob", "Patrick", "Mickey Mouse", "Conan", "Pikachu"];
+        const superheroes = ["Superman", "Batman", "Wonder Woman", "Spider-Man", "Iron Man", "Captain America", "Thor", "Hulk", "Deadpool", "Venom"];
+        const vehicles = ["Mobil", "Motor", "Sepeda", "Bus", "Truk", "Kereta Api", "Kapal Laut", "Pesawat", "Helikopter", "Roket"];
+        const numbers = Array.from({ length: 100 }, (_, i) => (i + 1).toString());
+
+        const questionConfig = [
+          { id: 0, category: "animals", question: "SEBUTKAN SATU HEWAN APA SAJA" },
+          { id: 1, category: "colors", question: "SEBUTKAN SATU WARNA" },
+          { id: 2, category: "countries", question: "SEBUTKAN SATU NEGARA" },
+          { id: 3, category: "fruits", question: "SEBUTKAN SATU BUAH" },
+          { id: 4, category: "foods", question: "SEBUTKAN SATU MAKANAN" },
+          { id: 5, category: "jobs", question: "SEBUTKAN SATU PROFESI" },
+          { id: 6, category: "cartoons", question: "SEBUTKAN SATU KARAKTER KARTUN / ANIME" },
+          { id: 7, category: "superheroes", question: "SEBUTKAN SATU SUPERHERO" },
+          { id: 8, category: "vehicles", question: "SEBUTKAN SATU ALAT TRANSPORTASI" },
+          { id: 9, category: "numbers", question: "SEBUTKAN SATU ANGKA (1-100)" }
+        ];
+
+        const magicDatabase = { animals, colors, countries, fruits, foods, jobs, cartoons, superheroes, vehicles, numbers, questionConfig };
+
+        /* ==========================================================================
+           CORE GAME ENGINES (FIXED SWIPE GESTURE MANAGEMENT)
+           ========================================================================== */
+        let currentPage = 0;
+        let isListening = false;
+        let startX = 0, startY = 0;
+        let logoTapCount = 0;
+        let lastTapTime = 0;
+        let speechTimeout = null;
+        let predictedAnswers = {}; 
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'id-ID';
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const container = document.getElementById("appContainer");
+            
+            document.getElementById("secretLogo").addEventListener("click", handleLogoTap);
+
+            // Generate Layout Pertanyaan
+            magicDatabase.questionConfig.forEach((cfg, index) => {
+                const page = document.createElement("div");
+                page.className = "question-page";
+                page.innerHTML = `<div class="question-text" id="qText-${index}">${cfg.question}</div>`;
+
+                const textEl = page.querySelector('.question-text');
+                textEl.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if(!isListening) activateSecretMic(index);
+                });
+
+                container.appendChild(page);
+            });
+
+            // GLOBAL RESET: Tahan klik layar selama 2 detik
+            let longPressTimer;
+            const startPress = () => longPressTimer = setTimeout(resetWholeGame, 2000);
+            const endPress = () => clearTimeout(longPressTimer);
+            document.body.addEventListener('mousedown', startPress);
+            document.body.addEventListener('mouseup', endPress);
+            document.body.addEventListener('touchstart', startPress);
+            document.body.addEventListener('touchend', endPress);
+
+            // TRACK GESTURE ARUS GRID (FIXED DIRECTION)
+            document.addEventListener('touchstart', e => {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            }, { passive: true });
+            
+            document.addEventListener('touchend', handleGridSwipe);
+            
+            // KEYBOARD UTK TESTING PC
+            document.addEventListener('keydown', (e) => {
+                if (e.key === "ArrowDown") navigateVertical(1);  // Soal Baru
+                if (e.key === "ArrowUp") navigateVertical(-1);   // Soal Lama
+                if (e.key === "ArrowRight") triggerHorizontalReveal(); // Lihat Jawaban
+            });
+            
+            updatePagePosition();
+        });
+
+        // NAVIGASI VERTIKAL (SOAL BARU & SOAL LAMA)
+        function navigateVertical(direction) {
+            if (direction === 1 && currentPage < 9) {
+                currentPage++;
+                updatePagePosition();
+            } else if (direction === -1 && currentPage > 0) {
+                currentPage--;
+                updatePagePosition();
+            }
+        }
+
+        // NAVIGASI HORIZONTAL (LIHAT JAWABAN)
+        function triggerHorizontalReveal() {
+            const currentCategory = magicDatabase.questionConfig[currentPage].category;
+            
+            // SAFE-GUARD: Jika user langsung geser tanpa input suara (misal saat testing), ambil item acak
+            if (!predictedAnswers[currentCategory]) {
+                const currentDataset = magicDatabase[currentCategory];
+                const randomIndex = Math.floor(Math.random() * currentDataset.length);
+                predictedAnswers[currentCategory] = currentDataset[randomIndex];
+            }
+            
+            showRevealScreen(currentCategory);
+        }
+
+        // PERBAIKAN TOTAL SISTEM SWIPE DETECTOR
+        function handleGridSwipe(e) {
+            const endX = e.changedTouches[0].clientX;
+            const endY = e.changedTouches[0].clientY;
+            
+            const diffX = endX - startX; // Positif berarti arah usap ke kanan
+            const diffY = startY - endY; // Positif berarti arah usap ke bawah
+
+            // Cek gerakan dominan (apakah horizontal atau vertikal)
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                // Dominan Horizontal -> Geser ke Kanan untuk Reveal Jawaban
+                if (diffX > 60) { 
+                    triggerHorizontalReveal();
+                }
+            } else {
+                // Dominan Vertikal
+                if (Math.abs(diffY) > 60) {
+                    if (diffY > 0) {
+                        navigateVertical(1);  // Usap ke atas/bawah -> Soal Baru
+                    } else {
+                        navigateVertical(-1); // Usap sebaliknya -> Soal Lama
+                    }
+                }
+            }
+        }
+
+        function updatePagePosition() {
+            document.getElementById("appContainer").style.transform = `translateY(-${currentPage * 100}vh)`;
+        }
+
+        // MIC RECORDING PROCESS
+        function activateSecretMic(index) {
+            if (!recognition || isListening) return;
+            
+            isListening = true;
+            const qText = document.getElementById(`qText-${index}`);
+            qText.classList.add('listening');
+
+            const currentCategory = magicDatabase.questionConfig[index].category;
+            recognition.lang = (currentCategory === 'numbers') ? 'en-US' : 'id-ID';
+
+            try { recognition.start(); } catch(e) { console.error(e); }
+
+            speechTimeout = setTimeout(() => { stopSecretMic(index); }, 5000);
+        }
+
+        function stopSecretMic(index) {
+            if (!isListening) return;
+            isListening = false;
+            clearTimeout(speechTimeout);
+            
+            const qText = document.getElementById(`qText-${index}`);
+            if(qText) qText.classList.remove('listening');
+            
+            try { recognition.stop(); } catch(e){}
+        }
+
+        if (recognition) {
+            recognition.onresult = (event) => {
+                const rawSpeech = event.results[event.resultIndex][0].transcript.trim();
+                const currentCategory = magicDatabase.questionConfig[currentPage].category;
+                const currentDataset = magicDatabase[currentCategory];
+
+                let bestMatch = "";
+                let highestSimilarity = 0;
+
+                currentDataset.forEach(item => {
+                    let score = getSimilarityScore(rawSpeech.toLowerCase(), item.toLowerCase());
+                    if (score > highestSimilarity) {
+                        highestSimilarity = score;
+                        bestMatch = item;
+                    }
+                });
+
+                if (highestSimilarity >= 0.70) {
+                    predictedAnswers[currentCategory] = bestMatch;
+                } else {
+                    const randomIndex = Math.floor(Math.random() * currentDataset.length);
+                    predictedAnswers[currentCategory] = currentDataset[randomIndex];
+                }
+
+                document.getElementById("debugCategory").innerText = currentCategory;
+                document.getElementById("debugRaw").innerText = rawSpeech;
+                document.getElementById("debugScore").innerText = (highestSimilarity * 100).toFixed(0) + "%";
+                document.getElementById("debugPredicted").innerText = predictedAnswers[currentCategory];
+
+                stopSecretMic(currentPage);
+            };
+
+            recognition.onerror = () => stopSecretMic(currentPage);
+            recognition.onend = () => stopSecretMic(currentPage);
+        }
+
+        function getSimilarityScore(str1, str2) {
+            const track = Array(str2.length + 1).fill(null).map(() => Array(str1.length + 1).fill(null));
+            for (let i = 0; i <= str1.length; i += 1) track[0][i] = i;
+            for (let j = 0; j <= str2.length; j += 1) track[j][0] = j;
+            for (let j = 1; j <= str2.length; j += 1) {
+                for (let i = 1; i <= str1.length; i += 1) {
+                    const indicator = str1[i - 1] === str2[j - 1] ? 0 : 1;
+                    track[j][i] = Math.min(track[j][i - 1] + 1, track[j - 1][i] + 1, track[j - 1][i - 1] + indicator);
+                }
+            }
+            return (Math.max(str1.length, str2.length) - track[str2.length][str1.length]) / Math.max(str1.length, str2.length);
+        }
+
+        function showRevealScreen(category) {
+            const screen = document.getElementById("revealScreen");
+            const answerEl = document.getElementById("revealAnswer");
+            const emojiEl = document.getElementById("revealEmoji");
+
+            const emojiMap = {
+                animals: "🦁", colors: "🎨", countries: "🌍", fruits: "🍎", foods: "🍔",
+                jobs: "💼", cartoons: "🦸", superheroes: "⚡", vehicles: "🚀", numbers: "🔢"
+            };
+
+            emojiEl.innerText = emojiMap[category] || "🔮";
+            answerEl.innerText = predictedAnswers[category];
+
+            screen.classList.add("active");
+
+            setTimeout(() => {
+                screen.classList.remove("active");
+                delete predictedAnswers[category]; 
+                currentPage++;
+                updatePagePosition();
+            }, 3500);
+        }
+
+        function resetWholeGame() {
+            currentPage = 0;
+            predictedAnswers = {};
+            isListening = false;
+            
+            magicDatabase.questionConfig.forEach((_, index) => {
+                const qText = document.getElementById(`qText-${index}`);
+                if(qText) qText.classList.remove('listening');
+            });
+
+            updatePagePosition();
+            alert("Sistem di-Reset total.");
+        }
+
+        function handleLogoTap() {
+            const now = new Date().getTime();
+            if (now - lastTapTime < 400) logoTapCount++;
+            else logoTapCount = 1;
+            lastTapTime = now;
+
+            if (logoTapCount === 5) {
+                const panel = document.getElementById("debugPanel");
+                panel.style.display = panel.style.display === "block" ? "none" : "block";
+                logoTapCount = 0;
+            }
+        }
+
+        function toggleDebugPanel() {
+            document.getElementById("debugPanel").style.display = "none";
+        }
+    </script>
+</body>
+</html>
